@@ -1,6 +1,6 @@
-
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:file_picker_web/file_picker_web.dart';
 import 'package:video_player/video_player.dart';
 
 void main() {
@@ -208,9 +208,12 @@ class _VideoAnalysisScreenState extends State<VideoAnalysisScreen> {
       debugPrint('① 動画選択を開始');
 
       // file_picker 13.x の単一ファイル選択
-      final file = await FilePicker.pickFile(
-        type: FileType.video,
-      );
+     final file = await FilePicker.pickFile(
+  type: FileType.video,
+  webOptions: const FilePickerWebOptions(
+    cancelUploadOnWindowBlur: false,
+  ),
+);
 
       debugPrint('② ファイル選択結果: $file');
 
