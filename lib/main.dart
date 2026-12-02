@@ -595,6 +595,13 @@ void _addJointMarker(Offset position, Size size) {
       );
     });
   }
+    void _deleteJointMarker(int id) {
+    setState(() {
+      _jointMarkers.removeWhere(
+        (marker) => marker.id == id,
+      );
+    });
+  }
   @override
   void dispose() {
     final oldController = controller;
@@ -706,6 +713,9 @@ void _addJointMarker(Offset position, Size size) {
     top: marker.y * constraints.maxHeight - 10,
     child: GestureDetector(
       behavior: HitTestBehavior.opaque,
+      onLongPress: () {
+  _deleteJointMarker(marker.id);
+},
       onPanUpdate: (details) {
         _moveJointMarker(
           marker.id,
