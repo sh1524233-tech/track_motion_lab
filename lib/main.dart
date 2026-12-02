@@ -1,8 +1,8 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:file_picker_web/file_picker_web.dart';
 import 'package:video_player/video_player.dart';
-
 void main() {
   runApp(const TrackMotionLab());
 }
@@ -166,7 +166,37 @@ class PlaceholderScreen extends StatelessWidget {
 // --------------------------------------------------
 // 関節マーカーのデータ
 // --------------------------------------------------
+double calculateJointAngle(
+  Offset pointA,
+  Offset pointB,
+  Offset pointC,
+) {
+  final vectorBA = pointA - pointB;
+  final vectorBC = pointC - pointB;
 
+  final dotProduct =
+      vectorBA.dx * vectorBC.dx +
+      vectorBA.dy * vectorBC.dy;
+
+  final lengthBA = math.sqrt(
+    vectorBA.dx * vectorBA.dx +
+    vectorBA.dy * vectorBA.dy,
+  );
+
+  final lengthBC = math.sqrt(
+    vectorBC.dx * vectorBC.dx +
+    vectorBC.dy * vectorBC.dy,
+  );
+
+  if (lengthBA == 0 || lengthBC == 0) {
+    return 0;
+  }
+
+  final cosine = (dotProduct / (lengthBA * lengthBC))
+      .clamp(-1.0, 1.0);
+
+  return math.acos(cosine) * 180 / math.pi;
+}
 class JointMarker {
   const JointMarker({
     required this.id,
@@ -602,6 +632,46 @@ void _addJointMarker(Offset position, Size size) {
       );
     });
   }
+  double? get _currentKneeAngle {
+  final video = controller;
+
+  if (video == null ||
+      !video.value.isInitialized ||
+      video.value.isPlaying) {
+    return null;
+  }
+
+  final currentPosition = video.value.position;
+
+  final markersAtCurrentFrame = _jointMarkers
+      .where((marker) => marker.timestamp == currentPosition)
+      .toList();
+
+  JointMarker? findMarker(String label) {
+    for (final marker in markersAtCurrentFrame.reversed) {
+      if (marker.label == label) {
+        return marker;
+      }
+    }
+    return null;
+  }
+
+  final hip = findMarker('股関節');
+  final knee = findMarker('膝関節');
+  final ankle = findMarker('足関節');
+
+  if (hip == null || knee == null || ankle == null) {
+    return null;
+  }
+
+  final videoSize = video.value.size;
+
+  return calculateJointAngle(
+    Offset(hip.x * videoSize.width, hip.y * videoSize.height),
+    Offset(knee.x * videoSize.width, knee.y * videoSize.height),
+    Offset(ankle.x * videoSize.width, ankle.y * videoSize.height),
+  );
+}
   @override
   void dispose() {
     final oldController = controller;
@@ -713,9 +783,9 @@ void _addJointMarker(Offset position, Size size) {
     top: marker.y * constraints.maxHeight - 10,
     child: GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onLongPress: () {
-  _deleteJointMarker(marker.id);
-},
+            onLongPress: () {
+        _deleteJointMarker(marker.id);
+      },
       onPanUpdate: (details) {
         _moveJointMarker(
           marker.id,
@@ -865,8 +935,57 @@ void _addJointMarker(Offset position, Size size) {
                 ),
               ),
             ],
+Builder(
+  builder: (context) {
+    final kneeAngle = _currentKneeAngle;
 
-            const SizedBox(height: 20),
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1B2833),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: const Color(0xFF00C2A8),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'KNEE JOINT ANGLE',
+            style: TextStyle(
+              color: Color(0xFF00C2A8),
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            kneeAngle == null
+                ? '3点を配置すると角度が表示されます'
+                : '${kneeAngle.toStringAsFixed(1)}°',
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 28,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            '動画を一時停止し、同じフレームに股関節・膝関節・足関節を配置してください。',
+            style: TextStyle(
+              color: Colors.white70,
+              fontSize: 12,
+            ),
+          ),
+        ],
+      ),
+    );
+  },
+),
+
+const SizedBox(height: 20),
 // --------------------------------------------------
 // 関節選択メニュー
 // --------------------------------------------------
