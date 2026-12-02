@@ -163,7 +163,29 @@ class PlaceholderScreen extends StatelessWidget {
 // --------------------------------------------------
 // 動画分析画面
 // --------------------------------------------------
+// --------------------------------------------------
+// 関節マーカーのデータ
+// --------------------------------------------------
 
+class JointMarker {
+  const JointMarker({
+    required this.id,
+    required this.label,
+    required this.x,
+    required this.y,
+    required this.timestamp,
+  });
+
+  final int id;
+  final String label;
+
+  // 動画表示領域に対する相対座標（0.0～1.0）
+  final double x;
+  final double y;
+
+  // マーカーを指定した動画時間
+  final Duration timestamp;
+}
 class VideoAnalysisScreen extends StatefulWidget {
   const VideoAnalysisScreen({super.key});
 
@@ -174,7 +196,15 @@ class VideoAnalysisScreen extends StatefulWidget {
 
 class _VideoAnalysisScreenState extends State<VideoAnalysisScreen> {
   VideoPlayerController? controller;
+  // --------------------------------------------------
+  // 関節マーカー管理
+  // --------------------------------------------------
 
+  final List<JointMarker> _jointMarkers = [];
+
+  int _nextMarkerId = 0;
+
+  String _selectedJointLabel = '股関節';
   bool isLoading = false;
   String? videoName;
   String? loadError;
@@ -504,7 +534,67 @@ class _VideoAnalysisScreenState extends State<VideoAnalysisScreen> {
   // ------------------------------------------------
   // 終了処理
   // ------------------------------------------------
+// --------------------------------------------------
+// 関節マーカーの追加
+// --------------------------------------------------
 
+void _addJointMarker(Offset position, Size size) {
+  if (size.width <= 0 || size.height <= 0) return;
+
+  final x = (position.dx / size.width).clamp(0.0, 1.0);
+  final y = (position.dy / size.height).clamp(0.0, 1.0);
+
+  final currentController = controller;
+  if (currentController == null ||
+      !currentController.value.isInitialized) {
+    return;
+  }
+
+  setState(() {
+    _jointMarkers.add(
+      JointMarker(
+        id: _nextMarkerId++,
+        label: _selectedJointLabel,
+        x: x,
+        y: y,
+        timestamp: currentController.value.position,
+      ),
+    );
+  });
+}
+  // --------------------------------------------------
+  // 関節マーカーのドラッグ移動
+  // --------------------------------------------------
+
+  void _moveJointMarker(int id, Offset delta, Size size) {
+    if (size.width <= 0 || size.height <= 0) return;
+
+    final index = _jointMarkers.indexWhere(
+      (marker) => marker.id == id,
+    );
+
+    if (index == -1) return;
+
+    final marker = _jointMarkers[index];
+
+    final newX = (marker.x + delta.dx / size.width)
+        .clamp(0.0, 1.0)
+        .toDouble();
+
+    final newY = (marker.y + delta.dy / size.height)
+        .clamp(0.0, 1.0)
+        .toDouble();
+
+    setState(() {
+      _jointMarkers[index] = JointMarker(
+        id: marker.id,
+        label: marker.label,
+        x: newX,
+        y: newY,
+        timestamp: marker.timestamp,
+      );
+    });
+  }
   @override
   void dispose() {
     final oldController = controller;
@@ -587,11 +677,97 @@ class _VideoAnalysisScreenState extends State<VideoAnalysisScreen> {
                   : hasVideo
                       ? Column(
                           children: [
-                            AspectRatio(
-                              aspectRatio:
-                                  video.value.aspectRatio,
-                              child: VideoPlayer(video),
-                            ),
+                         AspectRatio(
+  aspectRatio: video.value.aspectRatio,
+  child: LayoutBuilder(
+    builder: (context, constraints) {
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+      onTapUp: (details) {
+          debugPrint('VIDEO TAP DETECTED');
+
+          _addJointMarker(
+            details.localPosition,
+            Size(
+              constraints.maxWidth,
+              constraints.maxHeight,
+            ),
+          );
+        },
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+          IgnorePointer(
+  child: VideoPlayer(video),
+),
+..._jointMarkers.map((marker) {
+  return Positioned(
+    left: marker.x * constraints.maxWidth - 10,
+    top: marker.y * constraints.maxHeight - 10,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onPanUpdate: (details) {
+        _moveJointMarker(
+          marker.id,
+          details.delta,
+          Size(
+            constraints.maxWidth,
+            constraints.maxHeight,
+          ),
+        );
+      },
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // 関節マーカー
+          Container(
+            width: 20,
+            height: 20,
+            decoration: BoxDecoration(
+              color: const Color(0xFF00C2A8),
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: Colors.white,
+                width: 2,
+              ),
+            ),
+          ),
+
+          const SizedBox(width: 6),
+
+          // 関節名
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 6,
+              vertical: 3,
+            ),
+            decoration: BoxDecoration(
+              color: const Color(0xDD101820),
+              borderRadius: BorderRadius.circular(4),
+              border: Border.all(
+                color: const Color(0xFF00C2A8),
+              ),
+            ),
+            child: Text(
+              marker.label,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}),
+          ],
+        ),
+      );
+    },
+  ),
+),
                             Padding(
                               padding: const EdgeInsets.all(12),
                               child: Column(
@@ -681,7 +857,86 @@ class _VideoAnalysisScreenState extends State<VideoAnalysisScreen> {
             ],
 
             const SizedBox(height: 20),
+// --------------------------------------------------
+// 関節選択メニュー
+// --------------------------------------------------
 
+const Text(
+  '配置する関節を選択',
+  style: TextStyle(
+    color: Color(0xFF00C2A8),
+    fontWeight: FontWeight.bold,
+    fontSize: 14,
+  ),
+),
+
+const SizedBox(height: 8),
+
+Container(
+  width: double.infinity,
+  padding: const EdgeInsets.symmetric(horizontal: 14),
+  decoration: BoxDecoration(
+    color: const Color(0xFF1B2833),
+    borderRadius: BorderRadius.circular(10),
+    border: Border.all(
+      color: const Color(0xFF00C2A8),
+    ),
+  ),
+  child: DropdownButtonHideUnderline(
+    child: DropdownButton<String>(
+      value: _selectedJointLabel,
+      isExpanded: true,
+      dropdownColor: const Color(0xFF1B2833),
+      style: const TextStyle(
+        color: Colors.white,
+        fontSize: 15,
+      ),
+      items: const [
+        DropdownMenuItem(
+          value: '股関節',
+          child: Text('股関節'),
+        ),
+        DropdownMenuItem(
+          value: '膝関節',
+          child: Text('膝関節'),
+        ),
+        DropdownMenuItem(
+          value: '足関節',
+          child: Text('足関節'),
+        ),
+        DropdownMenuItem(
+          value: '肩関節',
+          child: Text('肩関節'),
+        ),
+        DropdownMenuItem(
+          value: '肘関節',
+          child: Text('肘関節'),
+        ),
+        DropdownMenuItem(
+          value: '手首',
+          child: Text('手首'),
+        ),
+        DropdownMenuItem(
+          value: '頭部',
+          child: Text('頭部'),
+        ),
+        DropdownMenuItem(
+          value: '骨盤',
+          child: Text('骨盤'),
+        ),
+      ],
+      onChanged: (value) {
+        if (value == null) return;
+
+        setState(() {
+          _selectedJointLabel = value;
+        });
+      },
+    ),
+  ),
+),
+
+const SizedBox(height: 20),
             // 動画選択ボタン
             SizedBox(
               width: double.infinity,
