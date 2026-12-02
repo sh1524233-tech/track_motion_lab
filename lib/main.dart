@@ -216,6 +216,15 @@ class JointMarker {
   // マーカーを指定した動画時間
   final Duration timestamp;
 }
+class KneeAngleRecord {
+  const KneeAngleRecord({
+    required this.timestamp,
+    required this.angle,
+  });
+
+  final Duration timestamp;
+  final double angle;
+}
 class VideoAnalysisScreen extends StatefulWidget {
   const VideoAnalysisScreen({super.key});
 
@@ -231,7 +240,7 @@ class _VideoAnalysisScreenState extends State<VideoAnalysisScreen> {
   // --------------------------------------------------
 
   final List<JointMarker> _jointMarkers = [];
-
+final List<KneeAngleRecord> _kneeAngleRecords = [];
   int _nextMarkerId = 0;
 
   String _selectedJointLabel = '股関節';
@@ -672,6 +681,36 @@ void _addJointMarker(Offset position, Size size) {
     Offset(ankle.x * videoSize.width, ankle.y * videoSize.height),
   );
 }
+void _recordKneeAngle() {
+  final video = controller;
+  final angle = _currentKneeAngle;
+
+  if (video == null || angle == null) {
+    return;
+  }
+
+  final timestamp = video.value.position;
+
+  setState(() {
+    final existingIndex = _kneeAngleRecords.indexWhere(
+      (record) => record.timestamp == timestamp,
+    );
+
+    final newRecord = KneeAngleRecord(
+      timestamp: timestamp,
+      angle: angle,
+    );
+
+    if (existingIndex >= 0) {
+      _kneeAngleRecords[existingIndex] = newRecord;
+    } else {
+      _kneeAngleRecords.add(newRecord);
+      _kneeAngleRecords.sort(
+        (a, b) => a.timestamp.compareTo(b.timestamp),
+      );
+    }
+  });
+}
   @override
   void dispose() {
     final oldController = controller;
@@ -979,6 +1018,80 @@ Builder(
               fontSize: 12,
             ),
           ),
+                  const SizedBox(height: 16),
+
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              onPressed: kneeAngle == null
+                  ? null
+                  : _recordKneeAngle,
+              icon: const Icon(Icons.save_alt),
+              label: const Text('このフレームの角度を記録'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF00C2A8),
+                foregroundColor: Colors.white,
+                disabledBackgroundColor: Colors.grey.shade700,
+              ),
+            ),
+          ),
+                 const SizedBox(height: 20),
+
+          const Divider(color: Colors.white24),
+
+          const Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              'ANGLE RECORDS',
+              style: TextStyle(
+                color: Color(0xFF00C2A8),
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 10),
+
+          if (_kneeAngleRecords.isEmpty)
+            const Text(
+              'まだ角度が記録されていません',
+              style: TextStyle(
+                color: Colors.white54,
+                fontSize: 12,
+              ),
+            )
+          else
+            ..._kneeAngleRecords.map((record) {
+              return Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF101820),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  mainAxisAlignment:
+                      MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      '${(record.timestamp.inMilliseconds / 1000).toStringAsFixed(2)} 秒',
+                      style: const TextStyle(
+                        color: Colors.white70,
+                      ),
+                    ),
+                    Text(
+                      '${record.angle.toStringAsFixed(1)}°',
+                      style: const TextStyle(
+                        color: Color(0xFF00C2A8),
+                        fontSize: 17,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
         ],
       ),
     );
